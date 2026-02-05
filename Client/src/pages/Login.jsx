@@ -1,47 +1,62 @@
 import React, { useState } from "react";
 import toast from "react-hot-toast";
 import api from "../config/api";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { useGoogleAuth } from "../config/GoogleAuth";
+import { FcGoogle } from "react-icons/fc";
 
 const Login = () => {
   const navigate = useNavigate();
+
+  const { isLoading, error, isInitialized, signInWithGoogle } = useGoogleAuth();
+
+  const handleGoogleSuccess = async (userData) => {
+    console.log("Google Login Data", userData);
+  };
+
+  const GoogleLogin = () => {
+    signInWithGoogle(handleGoogleSuccess, handleGoogleFailure);
+  };
+
+  const handleGoogleFailure = (error) => {
+    console.error("Google login failed:", error);
+    toast.error("Google login failed. Please try again.");
+  };
 
   const [formData, setFormData] = useState({
     email: "",
     password: "",
   });
 
-  const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const [Loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleClearForm = () => {
+    setFormData({ email: "", password: "" });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!formData.email || !formData.password) {
-      toast.error("Please fill in all fields");
-      return;
-    }
+    setLoading(true);
 
     try {
-      setLoading(true);
       const res = await api.post("/auth/login", formData);
-      
-      toast.success(res.data.message || "Login successful");
-      
-      // Store user data and token
-      sessionStorage.setItem("user", JSON.stringify(res.data.data));
-      if (res.data.token) {
-        localStorage.setItem("token", res.data.token);
-      }
 
-      setFormData({ email: "", password: "" });
+      toast.success(res.data.message);
+
+      // optional: store user or token
+      sessionStorage.setItem("AppUser", JSON.stringify(res.data.data));
+
+      handleClearForm();
+
+      // simple redirect
       navigate("/dashboard");
     } catch (error) {
+      console.log(error);
       toast.error(error?.response?.data?.message || "Login failed");
     } finally {
       setLoading(false);
@@ -50,92 +65,96 @@ const Login = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-base-200 px-4">
-      <div className="bg-base-100 rounded-lg shadow-2xl p-8 w-full max-w-md border border-base-300">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-base-content mb-2">Welcome Back</h1>
-          <p className="text-base-content/70">Login to your ChatKaro account</p>
-        </div>
+      <div className="w-full max-w-md">
+        <div className="card bg-base-100 shadow-xl">
+          <div className="card-body">
+            {/* Header */}
+            <h2 className="card-title text-3xl justify-center text-primary">
+              Login
+            </h2>
+            <p className="text-center text-base-content/70 mb-6">
+              Welcome back 👋
+            </p>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Email Input */}
-          <div>
-            <label className="block text-sm font-medium text-base-content mb-2">
-              📧 Email Address
-            </label>
-            <input
-              type="email"
-              name="email"
-              placeholder="Enter your email"
-              value={formData.email}
-              onChange={handleChange}
-              className="input input-bordered w-full bg-base-100 text-base-content border-base-300 focus:border-primary"
-              required
-            />
-          </div>
-
-          {/* Password Input */}
-          <div>
-            <label className="block text-sm font-medium text-base-content mb-2">
-              🔒 Password
-            </label>
-            <div className="relative">
+            {/* Form */}
+            <form
+              onSubmit={handleSubmit}
+              onReset={handleClearForm}
+              className="space-y-4"
+            >
               <input
-                type={showPassword ? "text" : "password"}
+                type="email"
+                name="email"
+                placeholder="Email address"
+                value={formData.email}
+                onChange={handleChange}
+                disabled={Loading}
+                required
+                className="input input-bordered w-full"
+              />
+
+              <input
+                type="password"
                 name="password"
-                placeholder="Enter your password"
+                placeholder="Password"
                 value={formData.password}
                 onChange={handleChange}
-                className="input input-bordered w-full bg-base-100 text-base-content border-base-300 focus:border-primary"
+                disabled={Loading}
                 required
+                className="input input-bordered w-full"
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-3 text-base-content/60 hover:text-base-content"
-              >
-                {showPassword ? "👁️" : "👁️‍🗨️"}
-              </button>
+
+              <div className="flex gap-3 pt-4">
+                <button
+                  type="reset"
+                  disabled={Loading}
+                  className="btn btn-secondary btn-outline flex-1"
+                >
+                  Clear
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={Loading}
+                  className="btn btn-primary flex-1"
+                >
+                  {Loading ? "Logging in..." : "Login"}
+                </button>
+              </div>
+            </form>
+
+            {/* Google Login button */}
+
+            <div className="mt-4">
+              {error ? (
+                <button
+                  className="btn btn-outline btn-error font-sans flex items-center justify-center gap-2 w-full"
+                  disabled
+                >
+                  <FcGoogle className="text-xl" />
+                  {error}
+                </button>
+              ) : (
+                <button
+                  onClick={GoogleLogin}
+                  className="btn btn-outline font-sans flex items-center justify-center gap-2 w-full"
+                  disabled={!isInitialized || isLoading}
+                >
+                  <FcGoogle className="text-xl" />
+                  {isLoading
+                    ? "Loading..."
+                    : isInitialized
+                      ? "Continue with Google"
+                      : "Google Auth Error"}
+                </button>
+              )}
             </div>
           </div>
-
-          {/* Login Button */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn btn-primary w-full text-white font-bold"
-          >
-            {loading ? "⏳ Logging in..." : "🔑 Login"}
-          </button>
-        </form>
-
-        {/* Divider */}
-        <div className="my-6 flex items-center">
-          <div className="flex-1 border-t border-base-300"></div>
-          <span className="px-3 text-base-content/50">OR</span>
-          <div className="flex-1 border-t border-base-300"></div>
         </div>
 
-        {/* Register Link */}
-        <div className="text-center">
-          <p className="text-base-content/70">
-            Don't have an account?{" "}
-            <Link
-              to="/register"
-              className="text-primary font-bold hover:underline"
-            >
-              Register here
-            </Link>
-          </p>
-        </div>
-
-        {/* Forgot Password Link */}
-        <div className="text-center mt-4">
-          <a href="#" className="text-sm text-base-content/50 hover:text-base-content">
-            Forgot password?
-          </a>
-        </div>
+        <p className="text-center text-sm text-base-content/60 mt-6">
+          Your data is safe with us 🔐
+        </p>
       </div>
     </div>
   );
